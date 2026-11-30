@@ -1,4 +1,5 @@
 """Isolated SQLite v1 schema; never opens or migrates the MOEX portfolio ledger."""
+from contextlib import closing
 import json,sqlite3,time
 from pathlib import Path
 from .market import Candle,MarketError
@@ -15,7 +16,7 @@ class Store:
                     import os,tempfile
                     fd,name=tempfile.mkstemp(dir=self.path.parent);os.close(fd)
                     try:
-                        with sqlite3.connect(name) as dest:db.backup(dest)
+                        with closing(sqlite3.connect(name)) as dest:db.backup(dest)
                         try:os.link(name,backup)
                         except FileExistsError:pass
                     finally:os.unlink(name)
