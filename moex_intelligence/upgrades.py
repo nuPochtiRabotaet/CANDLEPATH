@@ -1,4 +1,5 @@
 """One-time SQLite backups before v0.6 creates new research snapshot kinds."""
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -36,7 +37,8 @@ def _backup(data_dir,version):
         if not target.exists():
             fd,temp=tempfile.mkstemp(prefix='.backup-',dir=destination);os.close(fd)
             try:
-                with sqlite3.connect(source.resolve().as_uri()+'?mode=ro',uri=True) as src,sqlite3.connect(temp) as dst:src.backup(dst)
+                with closing(sqlite3.connect(source.resolve().as_uri()+'?mode=ro',uri=True)) as src, closing(sqlite3.connect(temp)) as dst:
+                    src.backup(dst)
                 # Keep the first completed snapshot if another session got here first.
                 try:os.link(temp,target)
                 except FileExistsError:pass

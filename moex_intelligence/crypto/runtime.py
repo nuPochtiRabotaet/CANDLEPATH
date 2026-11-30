@@ -6,8 +6,11 @@ This is a LOCAL PAPER safety boundary, not an exchange order guarantee.
 """
 import atexit
 import errno
-import fcntl  # macOS and Linux, the supported local runtime platforms
 import os
+if os.name == 'nt':
+    import msvcrt
+else:
+    import fcntl
 import threading
 from pathlib import Path
 
@@ -36,7 +39,11 @@ def _claim(key):
     flags = os.O_RDWR | os.O_CREAT | getattr(os, 'O_NOFOLLOW', 0)
     fd = os.open(path, flags, 0o600)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if os.name == 'nt':
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        else:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError as exc:
         os.close(fd)
         if exc.errno in (errno.EAGAIN, errno.EACCES):
@@ -49,7 +56,11 @@ def _release(key):
     fd = _owners.pop(key, None)
     if fd is not None:
         try:
-            fcntl.flock(fd, fcntl.LOCK_UN)
+            if os.name == 'nt':
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(fd, fcntl.LOCK_UN)
         finally:
             os.close(fd)
 

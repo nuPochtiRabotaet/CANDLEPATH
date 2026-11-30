@@ -36,11 +36,21 @@ def test_runtime_can_restart(tmp_path, monkeypatch):
 
 
 def _claim_in_subprocess(path):
-    script = '''import fcntl,os,sys
+    script = '''import errno,os,sys
 fd=os.open(sys.argv[1],os.O_CREAT|os.O_RDWR,0o600)
-try: fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
-except BlockingIOError: sys.exit(17)
-else: sys.exit(0)
+try:
+    if os.name == 'nt':
+        import msvcrt
+        msvcrt.locking(fd,msvcrt.LK_NBLCK,1)
+    else:
+        import fcntl
+        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+except OSError as exc:
+    if exc.errno in (errno.EACCES,errno.EAGAIN): sys.exit(17)
+    raise
+finally:
+    os.close(fd)
+sys.exit(0)
 '''
     return subprocess.run([sys.executable, '-c', script, str(path)], capture_output=True, timeout=5).returncode
 
@@ -51,7 +61,8 @@ def test_process_lock_blocks_second_process_until_shutdown(tmp_path):
         worker = runtime.monitor(dbpath)
         assert worker.thread.is_alive()
         assert _claim_in_subprocess(Path(str(dbpath) + '.monitor.lock')) == 17
-        assert (tmp_path / 'positions.sqlite3.monitor.lock').stat().st_mode & 0o077 == 0
+        if os.name != 'nt':
+            assert (tmp_path / 'positions.sqlite3.monitor.lock').stat().st_mode & 0o077 == 0
     finally:
         runtime.shutdown()
     assert _claim_in_subprocess(Path(str(dbpath) + '.monitor.lock')) == 0
